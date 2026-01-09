@@ -37,7 +37,8 @@ public class GameManager : MonoBehaviour
             
         }
 
-        if (Input.GetMouseButtonDown(0) && offsetTime <= 0)
+        if ((Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.DownArrow) ||
+             Input.GetKeyDown(KeyCode.KeypadEnter)) && offsetTime <= 0)
         {
             SceneManager.LoadScene(0);
         }

@@ -1,4 +1,6 @@
+using NUnit.Framework;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class BlockController : MonoBehaviour
@@ -7,7 +9,7 @@ public class BlockController : MonoBehaviour
     private Vector3 sizePlatform;
 
     private Vector3 startSizePlatform;
-    
+
     [SerializeField]
     GameObject platformPrefab;
 
@@ -31,7 +33,7 @@ public class BlockController : MonoBehaviour
     private int nbPlatformPlayed = 0;
 
     private float platformHue;
-    
+
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
@@ -39,26 +41,30 @@ public class BlockController : MonoBehaviour
         startSizePlatform = sizePlatform;
         GameObject basePlatform = Instantiate(platformPrefab, transform.position, Quaternion.identity);
         basePlatform.transform.localScale = new Vector3(sizePlatform.x, 15, sizePlatform.z);
-        basePlatform.transform.position = transform.position - Vector3.up * basePlatform.transform.localScale.y/2;
+        basePlatform.transform.position = transform.position - Vector3.up * basePlatform.transform.localScale.y / 2;
         transform.position -= Vector3.up * 0.1f;
-        
-        SetPlatformColor(basePlatform, Color.HSVToRGB(platformHue,1,1));
-        
+
+        SetPlatformColor(basePlatform, Color.HSVToRGB(platformHue, 1, 1));
+        SetBackgroundColor();
         CreateNewPlatform();
     }
 
     // Update is called once per frame
     void Update()
     {
+        if (!GameManager.IsPlaying())
+        {
+            return;
+        }
         actualPlatform.transform.position += directionMove * (Time.deltaTime * platformSpeed);
         float distance = Vector3.Distance(transform.position, actualPlatform.transform.position);
         if (distance > maxDistance)
         {
             directionMove *= -1;
-            actualPlatform.transform.position += directionMove * ((distance-maxDistance) * 2);
+            actualPlatform.transform.position += directionMove * ((distance - maxDistance) * 2);
         }
 
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.KeypadEnter))
         {
             if (CheckPositionPlatform())
             {
@@ -70,15 +76,22 @@ public class BlockController : MonoBehaviour
 
     void CreateNewPlatform()
     {
-        platformHue += 5f / 356f;
+        platformHue += 1f / 360f;
         platformHue %= 1f;
-        
+
+        SetBackgroundColor();
+
         directionMove = new Vector3(directionMove.z, 0, directionMove.x);
-        transform.position +=Vector3.up * 0.2f;
+        transform.position += Vector3.up * 0.2f;
         actualPlatform = Instantiate(platformPrefab, transform.position - directionMove * maxDistance, Quaternion.identity);
         actualPlatform.transform.localScale = sizePlatform;
-        
-        SetPlatformColor(actualPlatform, Color.HSVToRGB(platformHue,1,1));
+
+        SetPlatformColor(actualPlatform, Color.HSVToRGB(platformHue, 1, 1));
+    }
+
+    private void SetBackgroundColor()
+    {
+        Camera.main.backgroundColor = Color.HSVToRGB((platformHue + 0.5f) % 1, 0.8f, 0.65f);
     }
 
     bool CheckPositionPlatform()
@@ -88,7 +101,7 @@ public class BlockController : MonoBehaviour
         {
             // perfect
             actualPlatform.transform.position = transform.position;
-            
+
             GameManager.AddScore(2);
 
             combo++;
@@ -96,8 +109,8 @@ public class BlockController : MonoBehaviour
             {
                 sizePlatform = MultiplyVector(actualPlatform.transform.localScale, Absolute(directionMove) * growSize);
                 sizePlatform.x = sizePlatform.x == 0 ? actualPlatform.transform.localScale.x : sizePlatform.x;
-                sizePlatform.y = sizePlatform.y == 0 ?actualPlatform.transform.localScale.y : sizePlatform.y;
-                sizePlatform.z = sizePlatform.z == 0 ?actualPlatform.transform.localScale.z : sizePlatform.z;
+                sizePlatform.y = sizePlatform.y == 0 ? actualPlatform.transform.localScale.y : sizePlatform.y;
+                sizePlatform.z = sizePlatform.z == 0 ? actualPlatform.transform.localScale.z : sizePlatform.z;
                 CheckSizePlatform();
                 StartCoroutine(GrowPlatform(actualPlatform, Absolute(directionMove), sizePlatform));
             }
@@ -112,10 +125,9 @@ public class BlockController : MonoBehaviour
 
             if (!IsPlatformAlive())
             {
-                Debug.Log("End Game !!");
                 GameManager.EndGame();
                 actualPlatform.AddComponent<Rigidbody>();
-                gameObject.SetActive(false);
+                StartCoroutine(ShrinkPlatform(actualPlatform));
                 return true;
             }
 
@@ -126,8 +138,10 @@ public class BlockController : MonoBehaviour
             fallingBlock.transform.position += MultiplyVector((actualPlatform.transform.localScale - distanceVector),
                 (actualPlatform.transform.position - transform.position).normalized) / 2;
             fallingBlock.AddComponent<Rigidbody>();
-            
-            SetPlatformColor(fallingBlock, Color.HSVToRGB(platformHue,1,1));
+
+            SetPlatformColor(fallingBlock, Color.HSVToRGB(platformHue, 1, 1));
+
+            StartCoroutine(ShrinkPlatform(fallingBlock));
 
             actualPlatform.transform.localScale = sizePlatform;
             actualPlatform.transform.position += (transform.position - actualPlatform.transform.position) / 2;
@@ -153,9 +167,6 @@ public class BlockController : MonoBehaviour
     IEnumerator GrowPlatform(GameObject platform, Vector3 growDirection, Vector3 endSize)
     {
         Vector3 startSize = platform.transform.localScale;
-        
-
-        Debug.Log($"{startSize} : {endSize}");
 
         float time = 0;
         while (time < 1)
@@ -169,11 +180,11 @@ public class BlockController : MonoBehaviour
 
     void CheckSizePlatform()
     {
-        sizePlatform.x=sizePlatform.x > startSizePlatform.x ? startSizePlatform.x : sizePlatform.x;
-        sizePlatform.y=sizePlatform.y > startSizePlatform.y ? startSizePlatform.y : sizePlatform.y;
-        sizePlatform.z=sizePlatform.z > startSizePlatform.z ? startSizePlatform.z : sizePlatform.z;
+        sizePlatform.x = sizePlatform.x > startSizePlatform.x ? startSizePlatform.x : sizePlatform.x;
+        sizePlatform.y = sizePlatform.y > startSizePlatform.y ? startSizePlatform.y : sizePlatform.y;
+        sizePlatform.z = sizePlatform.z > startSizePlatform.z ? startSizePlatform.z : sizePlatform.z;
     }
-    
+
 
     Vector3 GetSizeFallingBlock()
     {
@@ -189,7 +200,7 @@ public class BlockController : MonoBehaviour
     {
         return sizePlatform.x > 0 && sizePlatform.z > 0;
     }
-    
+
     Vector3 UnsignedDistance(Vector3 first, Vector3 second)
     {
         Vector3 distanceVector = first - second;
@@ -224,6 +235,24 @@ public class BlockController : MonoBehaviour
         Material material = platform.GetComponent<MeshRenderer>().material;
 
         material.color = color;
+    }
+
+    IEnumerator ShrinkPlatform(GameObject platform)
+    {
+        Vector3 baseSize = platform.transform.localScale;
+
+        yield return new WaitForSeconds(0.5f);
+
+        float time = 1;
+        while (time > 0)
+        {
+            yield return null;
+            time -= Time.deltaTime;
+
+            platform.transform.localScale = Vector3.Lerp(Vector3.zero, baseSize, time);
+        }
+
+        Destroy(platform.gameObject);
     }
 }
 
